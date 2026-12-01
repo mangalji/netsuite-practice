@@ -87,7 +87,15 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
         }
         
         function getInvoiceDataFromLLM(extractedText, fileId) {
-            var prompt = "Its a Vendor Invoice. Extract these invoice details in this exact format:\n\n" +
+            var prompt = "You are extracting data from a VENDOR INVOICE (a bill received by the customer).\n\n" +
+            "IMPORTANT - Vendor vs Customer:\n" +
+            "- Vendor = the company that ISSUED the invoice and is being PAID. Find it from: the letterhead/logo name, \n" +
+            "'Beneficiary', 'Remit to', 'Pay to', 'Please send payments to', the bank account holder, \n" +
+            "the company in the email/website domain (e.g. accounts@nasdaq.com = Nasdaq), or the legal footer.\n\n" +
+            "- Customer = the company the invoice is ADDRESSED TO (Bill To / Sold To / the address block next to the account number).\n\n" +
+            "- The company in the address block is the CUSTOMER, never the vendor.\n\n" +
+            "- Use the full legal name of the vendor (e.g. 'Nasdaq, Inc.'), not a bank or payment processor.\n\n" +
+            "Extract these invoice details in this exact format:\n\n" +
                 "Invoice Number: [value]\n" +
                 "Invoice Date: [DD-MMM-YY]\n" +
                 "Due Date: [DD-MMM-YY]\n" +

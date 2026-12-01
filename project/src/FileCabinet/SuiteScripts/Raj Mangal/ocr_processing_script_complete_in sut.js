@@ -20,7 +20,7 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
             }
         }
 
-        function showUploadForm(context,errorMessage) {
+                function showUploadForm(context,errorMessage) {
             var form = serverWidget.createForm({
                 title: 'Invoice Upload'
             });
@@ -108,6 +108,7 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
                 "Item Total: [number]\n" +
                 "ITEM_END\n\n" +
                 "follow date format strictly\n\n" +
+                "in item description: Do not guess, just extract exact item name, don't put every detail in description put just name\n\n" +
                 "Use 'Not mentioned' if any field is missing. List ALL items found in the invoice.";
 
             var response = llm.generateText({
@@ -121,18 +122,6 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
                     temperature:0.1
                 }
             });
-
-            // log.audit("ocr coveraga: ",{
-            //     textLength:extractedText.length,
-            //     lastText:extractedText.slice(-1000)
-            // });
-
-            // log.audit('llm response details: ',{
-            //     responseLength:response.text.length,
-            //     lastText:response.text.slice(-1000),
-            //     itemStarts:(response.text.match(/ITEM_START/g) || []).length,
-            //     itemEnds:(response.text.match(/ITEM_END/g) || []).length
-            // })
 
             log.audit('LLM Processing Completed', new Date().toISOString());
             
@@ -218,29 +207,29 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
             return isNaN(num) ? 0 : num;
         }
 
-        // function findVendorId(vendorName) {
-        //     if (!vendorName || !vendorName.trim()) return null;
-        //     let searchValue = vendorName.trim().toLowerCase();
-        //     var results = search.create({
-        //         type: search.Type.VENDOR,
-        //         filters: [
-        //             ['entityid', search.Operator.IS, searchValue],
-        //             ],
+        function findVendorId(vendorName) {
+            if (!vendorName || !vendorName.trim()) return null;
+            let searchValue = vendorName.trim().toLowerCase();
+            var results = search.create({
+                type: search.Type.VENDOR,
+                filters: [
+                    ['entityid', search.Operator.IS, searchValue],
+                ],
                     
 
-        //         columns: ['internalid','entityid','companyname']
-        //     }).run().getRange({ start: 0, end: 2 });
+                columns: ['internalid','entityid','companyname']
+            }).run().getRange({ start: 0, end: 2 });
 
-        //     if(!results || results.length === 0){
-        //         log.error('vendor not matched', vendorName);
-        //         return null;
-        //     }
+            if(!results || results.length === 0){
+                log.error('vendor not matched', vendorName);
+                return null;
+            }
 
-        //     log.audit('vendor fetched.',{
-        //         vendorName:results[0].getValue('entityid'),
-        //         vendorId:results[0].getValue('internalid')})
-        //     return results[0].getValue('internalid')
-        // }
+            log.audit('vendor fetched.',{
+                vendorName:results[0].getValue('entityid'),
+                vendorId:results[0].getValue('internalid')})
+            return results[0].getValue('internalid')
+        }
 
         function getAllItems(){
             let items = [];
@@ -301,7 +290,7 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
                 isDynamic: true
             });
             
-            // var vendorId = findVendorId(data.vendorName);
+            var vendorId = findVendorId(data.vendorName);
 
             log.audit('Date Debug', {
                 extractedInvoiceDate: data.invoiceDate,
@@ -309,34 +298,13 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
                 parsedInvoiceDate: String(parseDate(data.invoiceDate)),
                 parsedDueDate: String(parseDate(data.dueDate))
             });
-            // var invoiceDate = parseDate(data.invoiceDate);
-            // var dueDate = parseDate(data.dueDate);
-            // if(invoiceDate){
-            //     invoice.setValue({
-            //         fieldId:'custrecord_invoice_date',
-            //         value:invoiceDate
-            //     });
-            // } else if(data.invoiceDate){
-            //     throw new Error(
-            //         'invalid invoice date: ' + data.invoiceDate
-            //     );
-            // }
 
-            // if (dueDate){
-            //     invoice.setValue({
-            //         fieldId:'custrecordcustrecord_due_date',
-            //         value:dueDate
-            //     });
-            // } else if(date.dueDate) {
-            //     throw new Error(
-            //         'Invalid Due Date: ' + data.dueDate
-            //     )
-            // }
             invoice.setValue({ fieldId: 'custrecord_invoice_number', value: data.invoiceNumber });
             invoice.setValue({ fieldId: 'custrecord_invoice_date', value: parseDate(data.invoiceDate) });
             invoice.setValue({ fieldId: 'custrecordcustrecord_due_date', value: parseDate(data.dueDate) });
-            // invoice.setValue({ fieldId: 'custrecordcustrecord_vendor_name',value:vendorId});
-            invoice.setValue({ fieldId: 'custrecordcustrecord_vendor_name',value:data.vendorName});
+            if (vendorId){
+                invoice.setValue({ fieldId: 'custrecordcustrecord_vendor_name',value:Number(vendorId)});
+            }
             invoice.setValue({ fieldId: 'custrecordcustrecord_vendor_address', value: data.vendorAddress });
             invoice.setValue({ fieldId: 'custrecordcustrecord_customer_name', value: data.customerName });
             invoice.setValue({ fieldId: 'custrecordcustrecord_customer_address', value: data.customerAddress });
@@ -397,7 +365,8 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
 
                 item.setValue({
                     fieldId:'custrecord_custrecord_remark',
-                    value:itemLookup.itemId ? itemLookup.matchStatus : itemData.description
+                    // value:itemLookup.itemId ? itemLookup.matchStatus : itemData.description
+                    value: itemData.description || ''
                 });
 
                 item.save();
@@ -410,6 +379,26 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
                 unmatchedItems: unmatchedItems,
                 executionTimeSeconds: (Date.now() - startTime) / 1000,
                 remainingUsage: runtime.getCurrentScript().getRemainingUsage()
+            });
+
+            var extractionStatus;
+
+            if (!vendorId || unmatchedItems > 0 || data.items.length === 0) {
+                extractionStatus = 3
+            } else {
+                extractionStatus = 2
+            }
+
+            record.submitFields({
+                type:'customrecord1526',
+                id:invoiceId,
+                values:{
+                    custrecord_record_status:extractionStatus
+                }
+            });
+            log.audit('Extraction Status Updated', {
+                invoiceId: invoiceId,
+                status: extractionStatus
             });
 
             return invoiceId;
@@ -426,7 +415,7 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
                     };
                 }
 
-                var searchValue = description.trim();
+                var searchValue = description.trim().toLowerCase();
 
                 var exactMatch = allItems.find(function(item){
                     return item.normalizedName === searchValue;
@@ -468,49 +457,6 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
             if(dateStr.toLowerCase() === 'not mentioned'){
                 return null;
             }
-
-            // var day,month,year,match;
-
-            // var months = {
-            //         jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-            //         jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
-            //     };
-
-            // if ((match = dateStr.match(
-            //     /^(\d{4})-(\d{1,2})-(\d{1,2})$/
-            //     ))) {
-            
-            //     year = Number(match[1]);
-            //     month = Number(match[2]) - 1;
-            //     day = Number(match[3]);
-            // } else if ((match = dateStr.match(
-            //     /^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/
-            //     ))) {
-            //         day = Number(match[1]);
-            //         month = months[match[2].substring(0, 3).toLowerCase()];
-            //         year = Number(match[3]);
-            // } else {
-            //     log.error('Unsupported Date Format', dateStr);
-            //     return null;
-            // }
-
-            // if (year < 100){
-            //     year += 2000;
-            // }
-
-            // var date = new Date(year,month,day);
-
-            // if(
-            //     isNan(date.getTime()) ||
-            //     date.getDate() !== dat ||
-            //     date.getMonth() !== month ||
-            //     date.getFullYear() !== year
-            // ){
-            //     log.error('Invalid Date', dateStr);
-            //     return null;
-            // }
-
-            // return date;
             
             try {
                 var parts = dateStr.split('-');

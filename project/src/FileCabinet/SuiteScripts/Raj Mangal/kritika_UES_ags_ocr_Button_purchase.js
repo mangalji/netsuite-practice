@@ -11,6 +11,12 @@ define(['N/ui/serverWidget'], function(serverWidget) {
 
         var recordId = context.newRecord.id;
         if (!recordId) return;
+        var status = recordId.getValue({
+          fieldId: 'custrecord_record_status'
+        });
+        if (status !== 'Data Extraction Successfully'){
+          return;
+        }
         context.form.clientScriptModulePath = '/SuiteScripts/Kritika AGS/CLI_create_button.js';
         context.form.addButton({
             id:           'custpage_create_po_btn',

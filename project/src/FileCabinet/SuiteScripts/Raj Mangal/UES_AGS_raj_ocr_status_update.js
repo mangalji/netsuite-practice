@@ -1,0 +1,151 @@
+/**
+ * @NApiVersion 2.1
+ * @NScriptType UserEventScript
+ * @NModuleScope SameAccount
+ */
+
+define(['N/search', 'N/record'], function(search, record) {
+
+    function beforeSubmit(context) {
+
+        log.audit('Before Submit Triggered', {
+            eventType: context.type
+        });
+
+        if (context.type !== context.UserEventType.EDIT) {
+            return;
+        }
+
+        var invoice = context.newRecord;
+
+        if (invoice.type !== 'customrecord1526') {
+            return;
+        }
+
+        var vendorBillId = invoice.getValue({
+            fieldId: 'custrecord_linked_po_id'
+        });
+
+        if (vendorBillId) {
+
+            invoice.setValue({
+                fieldId: 'custrecord_record_status',
+                value: 5
+            });
+        }
+    }
+
+    function afterSubmit(context) {
+
+        log.audit('After Submit Triggered', {
+            eventType: context.type
+        });
+
+        if (
+            context.type !== context.UserEventType.CREATE &&
+            context.type !== context.UserEventType.DELETE &&
+            context.type !== context.UserEventType.EDIT
+        ) {
+            return;
+        }
+
+        var currentRecord =
+            context.type === context.UserEventType.DELETE
+                ? context.oldRecord
+                : context.newRecord;
+
+        var invoiceId;
+
+        if (currentRecord.type === 'customrecord1526') {
+
+            if (context.type === context.UserEventType.DELETE) {
+                return;
+            }
+
+            invoiceId = currentRecord.id;
+
+        } else if (currentRecord.type === 'customrecord1527') {
+
+            invoiceId = currentRecord.getValue({
+                fieldId: 'custrecord157'
+            });
+        }
+
+        if (!invoiceId) return;
+
+        log.audit('Parent Invoice ID', invoiceId);
+
+        var invoice = record.load({
+            type: 'customrecord1526',
+            id: invoiceId
+        });
+
+        var vendorId = invoice.getValue({
+            fieldId: 'custrecordcustrecord_vendor_name'
+        });
+
+        var vendorBillId = invoice.getValue({
+            fieldId: 'custrecord_linked_po_id'
+        });
+
+        var currentStatus = invoice.getValue({
+            fieldId: 'custrecord_record_status'
+        });
+
+        var status = 3;
+
+        if (vendorBillId) {
+
+            status = 5;
+
+        } else {
+
+            var totalItems = search.create({
+                type: 'customrecord1527',
+                filters: [
+                    ['custrecord157', 'anyof', invoiceId]
+                ]
+            }).runPaged().count;
+
+            var unmatchedItems = search.create({
+                type: 'customrecord1527',
+                filters: [
+                    ['custrecord157', 'anyof', invoiceId],
+                    'AND',
+                    ['custrecord156', 'anyof', '@NONE@']
+                ]
+            }).runPaged().count;
+
+            log.audit('Validation Details', {
+                invoiceId: invoiceId,
+                vendorId: vendorId,
+                vendorBillId: vendorBillId,
+                totalItems: totalItems,
+                unmatchedItems: unmatchedItems
+            });
+
+            if ( vendorId && totalItems > 0 && unmatchedItems === 0) {
+                status = 2;
+            }
+        }
+
+        if (Number(currentStatus) === status) {
+            return;
+        }
+
+        record.submitFields({
+            type: 'customrecord1526',
+            id: invoiceId,
+            values: {
+                custrecord_record_status: status
+            }
+        });
+
+        log.audit('Status Updated', status);
+    }
+
+    return {
+        beforeSubmit: beforeSubmit,
+        afterSubmit: afterSubmit
+    };
+});

@@ -12,6 +12,23 @@ define(['N/search', 'N/record'], function(search, record) {
             eventType: context.type
         });
 
+        if(context.newRecord && context.newRecord.type === 'customrecord1527' && 
+            (context.type === context.UserEventType.CREATE ||
+                context.type === context.UserEventType.EDIT
+            )
+        ){
+            var item = context.newRecord;
+            var itemId = item.getValue({
+                fieldId:'custrecord156'
+            });
+            item.setValue({
+                fieldId:'custrecord_item_status',
+                value: itemId? 'Item Found' : "Item not Found"
+            });
+
+            return;
+        }
+
         if (context.type !== context.UserEventType.EDIT) {
             return;
         }
@@ -33,6 +50,56 @@ define(['N/search', 'N/record'], function(search, record) {
                 value: 5
             });
         }
+    }
+
+    function beforeLoad(context){
+        if(context.type !== context.UserEventType.VIEW){
+            return;
+        }
+        var invoice = context.newRecord;
+
+        if(invoice.type !== 'customrecord1526'){
+            return;
+        }
+
+        var invoiceId = invoice.id;
+
+        if(!invoiceId)return;
+
+        var itemSearch = search.create({
+            type:'customrecord1527',
+            filters:[
+                ['custrecord157','anyof',invoiceId]
+            ],
+            columns:[
+                'internalid',
+                'custrecord156',
+                'custrecord_item_status'
+            ]
+        });
+        itemSearch.run().each(function(result){
+            var childId = result.id;
+            var itemId = result.getValue({
+                name:'custrecord156'
+            })
+
+            var currentStatus = result.getValue({
+                name:'custrecord_item_status'
+            });
+
+            var status = itemId ? 'Item Found' : 'Item not Found';
+            
+            if(currentStatus !== status){
+                record.submitFields({
+                    type:'customrecord1527',
+                    id:childId,
+                    values:{
+                        custrecord_item_status:status
+                    }
+                });
+            }
+            return true;
+        });
     }
 
     function afterSubmit(context) {
@@ -146,6 +213,7 @@ define(['N/search', 'N/record'], function(search, record) {
 
     return {
         beforeSubmit: beforeSubmit,
+        beforeLoad: beforeLoad,
         afterSubmit: afterSubmit
     };
 });

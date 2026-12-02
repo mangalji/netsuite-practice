@@ -71,6 +71,7 @@ define(['N/file', 'N/documentCapture', 'N/llm', 'N/log', 'N/record', 'N/search',
             
             var savedFile = file.load({ id: fileId });
             var extractedText = documentCapture.documentToText({ file: savedFile });
+            log.audit('Raw OCR Text', extractedText);
             log.audit('File Processed', 'File ID: ' + fileId + ', Text Length: ' + extractedText.length);
             
             var invoiceData = getInvoiceDataFromLLM(extractedText, fileId);

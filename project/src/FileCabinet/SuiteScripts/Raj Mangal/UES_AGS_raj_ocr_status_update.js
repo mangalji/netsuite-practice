@@ -160,8 +160,22 @@ define(['N/search', 'N/record'], function(search, record) {
         });
 
         var status = 3;
+        var subtotal = 0;
+        var totalAmount = 0;
 
         if (vendorBillId) {
+
+            // var vendorBill = record.load({
+            //     type:record.Type.VENDOR_BILL,
+            //     id:vendorBillId
+            // });
+
+            // subtotal = Number(vendorBill.getValue({
+            //     fieldId:'subtotal'
+            // })) || 0;
+            // totalAmount = Number(vendorBill.getValue({
+            //     fieldId:'total'
+            // })) || 0;
 
             status = 5;
 
@@ -191,6 +205,31 @@ define(['N/search', 'N/record'], function(search, record) {
                 unmatchedItems: unmatchedItems
             });
 
+            // var amountSearch = search.create({
+            //     type:'customrecord1527',
+            //     filters:[
+            //         ['custrecord157','anyof',invoiceId]
+            //     ],
+            //     columns:[
+            //         search.createColumn({
+            //             name:'custrecord160',
+            //             summary:search.Summary.SUM
+            //         })
+            //     ]
+            // });
+
+            // var amountResult = amountSearch.run().getRange({
+            //     start:0,end:1
+            // });
+
+            // if(amountResult.length>0){
+            //     subtotal = Number(amountResult[0].getValue({
+            //         name:'custrecord160',
+            //         summary:search.Summary.SUM
+            //     })) || 0;
+            // }
+            // totalAmount = subtotal;
+
             if ( vendorId && totalItems > 0 && unmatchedItems === 0) {
                 status = 2;
             }
@@ -199,16 +238,43 @@ define(['N/search', 'N/record'], function(search, record) {
         if (Number(currentStatus) === status) {
             return;
         }
+        // var currentSubtotal = invoice.getValue({
+        //     fieldId:'custrecordcustrecord_subtotal'
+        // });
+        // var currentTotalAmount = invoice.getValue({
+        //     fieldId:'custrecordcustrecord_total_amount'
+        // });
+
+        // if(
+        //     Number(currentStatus) === status &&
+        //     currentSubtotal !== '' &&
+        //     currentSubtotal !== null && 
+        //     currentTotalAmount !== '' &&
+        //     currentTotalAmount !== null &&
+        //     Number(currentSubtotal) === subtotal &&
+        //     Number(currentTotalAmount) === totalAmount
+        // ){
+        //     return;
+        // }
 
         record.submitFields({
             type: 'customrecord1526',
             id: invoiceId,
             values: {
                 custrecord_record_status: status
+                // custrecordcustrecord_subtotal:subtotal,
+                // custrecordcustrecord_total_amount:totalAmount
             }
         });
 
         log.audit('Status Updated', status);
+
+        // log.audit('Invoice Updated', {
+        //     invoiceId: invoiceId,
+        //     status: status,
+        //     subtotal: subtotal,
+        //     totalAmount: totalAmount
+        // });
     }
 
     return {

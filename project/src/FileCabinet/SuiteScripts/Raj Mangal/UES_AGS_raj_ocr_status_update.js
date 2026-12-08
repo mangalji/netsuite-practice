@@ -12,22 +12,22 @@ define(['N/search', 'N/record'], function(search, record) {
             eventType: context.type
         });
 
-        if(context.newRecord && context.newRecord.type === 'customrecord1527' && 
-            (context.type === context.UserEventType.CREATE ||
-                context.type === context.UserEventType.EDIT
-            )
-        ){
-            var item = context.newRecord;
-            var itemId = item.getValue({
-                fieldId:'custrecord156'
-            });
-            item.setValue({
-                fieldId:'custrecord_item_status',
-                value: itemId? 'Item Found' : "Item not Found"
-            });
+        // if(context.newRecord && context.newRecord.type === 'customrecord1527' && 
+        //     (context.type === context.UserEventType.CREATE ||
+        //         context.type === context.UserEventType.EDIT
+        //     )
+        // ){
+        //     var item = context.newRecord;
+        //     var itemId = item.getValue({
+        //         fieldId:'custrecord156'
+        //     });
+        //     item.setValue({
+        //         fieldId:'custrecord_item_status',
+        //         value: itemId? 'Item Found' : "Item not Found"
+        //     });
 
-            return;
-        }
+        //     return;
+        // }
 
         if (context.type !== context.UserEventType.EDIT) {
             return;
@@ -66,40 +66,93 @@ define(['N/search', 'N/record'], function(search, record) {
 
         if(!invoiceId)return;
 
-        var itemSearch = search.create({
-            type:'customrecord1527',
-            filters:[
-                ['custrecord157','anyof',invoiceId]
-            ],
-            columns:[
-                'internalid',
-                'custrecord156',
-                'custrecord_item_status'
-            ]
+      var vendorBillId = invoice.getValue({
+            fieldId:'custrecord_linked_po_id'
         });
-        itemSearch.run().each(function(result){
-            var childId = result.id;
-            var itemId = result.getValue({
-                name:'custrecord156'
-            })
 
-            var currentStatus = result.getValue({
-                name:'custrecord_item_status'
+        if(vendorBillId){
+            var vendorBill = record.load({
+                type:record.Type.VENDOR_BILL,
+                id:vendorBillId
             });
 
-            var status = itemId ? 'Item Found' : 'Item not Found';
+            var billSubtotal = vendorBill.getValue({
+                fieldId:'subtotal'
+            });
+            var billTotalAmount = vendorBill.getValue({
+                fieldId:'total'
+            });
+
+          var subtotalField = context.form.getField({
+                id:'custrecordcustrecord_subtotal'
+            });
+            var totalAmountField  = context.form.getField({
+                id:'custrecordcustrecord_total_amount'
+            });
+
+            if(subtotalField){
+                subtotalField.defaultView = String(billSubtotal)
+            }
+            if(totalAmountField){
+                totalAmountField.defaultView = String(billTotalAmount)
+            }
             
-            if(currentStatus !== status){
+            var currentSubtotal = invoice.getValue({
+                fieldId:'custrecordcustrecord_subtotal'
+            });
+            var currentTotalAmount = invoice.getValue({
+                fieldId:'custrecordcustrecord_total_amount'
+            });
+
+            if(
+                Number(currentSubtotal) !== Number(billSubtotal) ||
+                Number(currentTotalAmount) !== Number(billTotalAmount)
+            ){
                 record.submitFields({
-                    type:'customrecord1527',
-                    id:childId,
+                    type:'customrecord1526',
+                    id:invoiceId,
                     values:{
-                        custrecord_item_status:status
+                        custrecordcustrecord_subtotal: billSubtotal,
+                        custrecordcustrecord_total_amount: billTotalAmount
                     }
                 });
             }
-            return true;
-        });
+        }
+
+        // var itemSearch = search.create({
+        //     type:'customrecord1527',
+        //     filters:[
+        //         ['custrecord157','anyof',invoiceId]
+        //     ],
+        //     columns:[
+        //         'internalid',
+        //         'custrecord156',
+        //         'custrecord_item_status'
+        //     ]
+        // });
+        // itemSearch.run().each(function(result){
+        //     var childId = result.id;
+        //     var itemId = result.getValue({
+        //         name:'custrecord156'
+        //     })
+
+        //     var currentStatus = result.getValue({
+        //         name:'custrecord_item_status'
+        //     });
+
+        //     var status = itemId ? 'Item Found' : 'Item not Found';
+            
+        //     if(currentStatus !== status){
+        //         record.submitFields({
+        //             type:'customrecord1527',
+        //             id:childId,
+        //             values:{
+        //                 custrecord_item_status:status
+        //             }
+        //         });
+        //     }
+        //     return true;
+        // });
     }
 
     function afterSubmit(context) {
@@ -160,22 +213,8 @@ define(['N/search', 'N/record'], function(search, record) {
         });
 
         var status = 3;
-        var subtotal = 0;
-        var totalAmount = 0;
 
         if (vendorBillId) {
-
-            // var vendorBill = record.load({
-            //     type:record.Type.VENDOR_BILL,
-            //     id:vendorBillId
-            // });
-
-            // subtotal = Number(vendorBill.getValue({
-            //     fieldId:'subtotal'
-            // })) || 0;
-            // totalAmount = Number(vendorBill.getValue({
-            //     fieldId:'total'
-            // })) || 0;
 
             status = 5;
 
@@ -205,31 +244,6 @@ define(['N/search', 'N/record'], function(search, record) {
                 unmatchedItems: unmatchedItems
             });
 
-            // var amountSearch = search.create({
-            //     type:'customrecord1527',
-            //     filters:[
-            //         ['custrecord157','anyof',invoiceId]
-            //     ],
-            //     columns:[
-            //         search.createColumn({
-            //             name:'custrecord160',
-            //             summary:search.Summary.SUM
-            //         })
-            //     ]
-            // });
-
-            // var amountResult = amountSearch.run().getRange({
-            //     start:0,end:1
-            // });
-
-            // if(amountResult.length>0){
-            //     subtotal = Number(amountResult[0].getValue({
-            //         name:'custrecord160',
-            //         summary:search.Summary.SUM
-            //     })) || 0;
-            // }
-            // totalAmount = subtotal;
-
             if ( vendorId && totalItems > 0 && unmatchedItems === 0) {
                 status = 2;
             }
@@ -238,43 +252,16 @@ define(['N/search', 'N/record'], function(search, record) {
         if (Number(currentStatus) === status) {
             return;
         }
-        // var currentSubtotal = invoice.getValue({
-        //     fieldId:'custrecordcustrecord_subtotal'
-        // });
-        // var currentTotalAmount = invoice.getValue({
-        //     fieldId:'custrecordcustrecord_total_amount'
-        // });
-
-        // if(
-        //     Number(currentStatus) === status &&
-        //     currentSubtotal !== '' &&
-        //     currentSubtotal !== null && 
-        //     currentTotalAmount !== '' &&
-        //     currentTotalAmount !== null &&
-        //     Number(currentSubtotal) === subtotal &&
-        //     Number(currentTotalAmount) === totalAmount
-        // ){
-        //     return;
-        // }
 
         record.submitFields({
             type: 'customrecord1526',
             id: invoiceId,
             values: {
                 custrecord_record_status: status
-                // custrecordcustrecord_subtotal:subtotal,
-                // custrecordcustrecord_total_amount:totalAmount
             }
         });
 
         log.audit('Status Updated', status);
-
-        // log.audit('Invoice Updated', {
-        //     invoiceId: invoiceId,
-        //     status: status,
-        //     subtotal: subtotal,
-        //     totalAmount: totalAmount
-        // });
     }
 
     return {

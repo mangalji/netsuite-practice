@@ -11,7 +11,7 @@
  * File Name  : SUT_AGTAX_ITC_Adjustment.js
  ************************************************************/
 
-define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AGTAX_Library.js', 'N/redirect', 'N/ui/message'], function (record, serverWidget, url, search, runtime, AGTAXLib, redirect, message) {
+define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AGTAX_Library.js', 'N/ui/message'], function (record, serverWidget, url, search, runtime, AGTAXLib, message) {
 
 	function onRequest(context) {
 		try {
@@ -37,8 +37,6 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 		var vendorObj = reqObj.parameters.custId;
 		var locationObj = reqObj.parameters.locationId;
 		var actionObj = reqObj.parameters.custpage_action;
-		var resultText = reqObj.parameters.custpage_result;
-		var resultIsError = reqObj.parameters.custpage_result_error;
 
 		if (keyword == 'GET_GSTINS') {
 			try {
@@ -82,11 +80,6 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 		var form = serverWidget.createForm({ title: "ITC Adjustment" });
 		var scriptObj = runtime.getCurrentScript();
 		form.clientScriptModulePath = './CLI_AGTAX_ITC_Adjustment.js';
-
-		if (_dataValidation(resultText)) {
-			var messageType = _dataValidation(resultIsError) ? message.Type.ERROR : message.Type.CONFIRMATION;
-			form.addPageInitMessage({ type: messageType, title: "ITC Adjustment", message: resultText, duration: 5000 });
-		}
 
 		var subsid_arr = [];
 		var subs = form.addField({ id: 'custpage_subsidairys', label: 'Subsidiary', type: serverWidget.FieldType.SELECT });
@@ -158,8 +151,7 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 		location.updateBreakType({ breakType: serverWidget.FieldBreakType.STARTCOL });
 
 		form.addButton({ id: 'custpage_search', label: "Search", functionName: "fieldData()" });
-		// Button band hai: purana post code paid bills par dobara ITC Adjustment bana deta
-		// form.addSubmitButton({ id: 'custpage_post', label: "Reverse ITC" });
+		form.addSubmitButton({ id: 'custpage_post', label: "Reverse ITC" });
 
 		var suiteletURL = url.resolveScript({ scriptId: scriptObj.id, deploymentId: scriptObj.deploymentId });
 		var suiteletUrlField = form.addField({ id: 'custpage_suitelet_url', type: serverWidget.FieldType.TEXT, label: 'Suitelet URL' });
@@ -220,11 +212,22 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 		sgstRateCol.updateDisplayType({ displayType: serverWidget.FieldDisplayType.HIDDEN });
 		var igstRateCol = sublist.addField({ id: 'custpage_s_igstrate', type: serverWidget.FieldType.TEXT, label: 'IGST Rate' });
 		igstRateCol.updateDisplayType({ displayType: serverWidget.FieldDisplayType.HIDDEN });
+		var itcEligibilityCol = sublist.addField({ id: 'custpage_s_itceligibility', type: serverWidget.FieldType.TEXT, label: 'Eligibility For ITC' });
+		itcEligibilityCol.updateDisplayType({ displayType: serverWidget.FieldDisplayType.HIDDEN });
+		var ecomGstinCol = sublist.addField({ id: 'custpage_s_ecomgstin', type: serverWidget.FieldType.TEXT, label: 'E-Commerce GSTIN' });
+		ecomGstinCol.updateDisplayType({ displayType: serverWidget.FieldDisplayType.HIDDEN });
+		var importTypeCol = sublist.addField({ id: 'custpage_s_importtype', type: serverWidget.FieldType.TEXT, label: 'Import Type' });
+		importTypeCol.updateDisplayType({ displayType: serverWidget.FieldDisplayType.HIDDEN });
+		var preGstCol = sublist.addField({ id: 'custpage_s_pregst', type: serverWidget.FieldType.TEXT, label: 'Pre GST' });
+		preGstCol.updateDisplayType({ displayType: serverWidget.FieldDisplayType.HIDDEN });
+		var hsnSacCol = sublist.addField({ id: 'custpage_s_hsnsac', type: serverWidget.FieldType.TEXT, label: 'HSN/SAC Code' });
+		hsnSacCol.updateDisplayType({ displayType: serverWidget.FieldDisplayType.HIDDEN });
 		sublist.addMarkAllButtons();
 
-		var adjusted = actionObj == 'search' ? _getAdjustedLines(Subs) : null;
-		if (adjusted && adjusted.billIds.length > 0) {
-			var tranFilters = _getPaidBillFilters(adjusted.billIds);
+		if (actionObj == 'search') {
+			var postedKeys = _getPostedLineKeys(Subs);
+
+			var tranFilters = _getBillLineFilters();
 			if (_dataValidation(vendorObj)) {
 				tranFilters.push("AND", ["entity", "anyof", vendorObj]);
 			}
@@ -238,7 +241,7 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 				tranFilters.push("AND", ["subsidiary", "anyof", Subs]);
 			}
 
-			_setResultLines(sublist, tranFilters, adjusted.lines);
+			_setResultLines(sublist, tranFilters, postedKeys);
 		}
 
 		log.debug({ title: "remaining usage", details: scriptObj.getRemainingUsage() });
@@ -275,6 +278,11 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 			var sgstRate = reqObj.getSublistValue({ group: 'custpage_itc_list', name: 'custpage_s_sgstrate', line: ln });
 			var igstAmount = reqObj.getSublistValue({ group: 'custpage_itc_list', name: 'custpage_s_igst', line: ln });
 			var igstRate = reqObj.getSublistValue({ group: 'custpage_itc_list', name: 'custpage_s_igstrate', line: ln });
+			var itcEligibility = reqObj.getSublistValue({ group: 'custpage_itc_list', name: 'custpage_s_itceligibility', line: ln });
+			var ecomGstin = reqObj.getSublistValue({ group: 'custpage_itc_list', name: 'custpage_s_ecomgstin', line: ln });
+			var importType = reqObj.getSublistValue({ group: 'custpage_itc_list', name: 'custpage_s_importtype', line: ln });
+			var preGst = reqObj.getSublistValue({ group: 'custpage_itc_list', name: 'custpage_s_pregst', line: ln });
+			var hsnSacCode = reqObj.getSublistValue({ group: 'custpage_itc_list', name: 'custpage_s_hsnsac', line: ln });
 
 			var lineData = {
 				billId: billId,
@@ -296,7 +304,12 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 				sgstAmount: sgstAmount,
 				sgstRate: sgstRate,
 				igstAmount: igstAmount,
-				igstRate: igstRate
+				igstRate: igstRate,
+				itcEligibility: itcEligibility,
+				ecomGstin: ecomGstin,
+				importType: importType,
+				preGst: preGst,
+				hsnSacCode: hsnSacCode
 			};
 
 			if (!bills[billId]) {
@@ -327,30 +340,69 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 			}
 		}
 
-		var parts = [];
-		if (createdIds.length > 0) {
-			parts.push("ITC reversed for " + postedLines + " line(s) on GST Transaction(s) " + createdIds.join(", ") + ".");
-		}
-		if (errors.length > 0) {
-			parts.push("Failed: " + errors.join(" | "));
-		}
-		if (parts.length === 0) {
-			parts.push("No lines were selected.");
-		}
-
-		// Back to the first screen, only the result message is carried
-		var redirectParams = {
-			custpage_result: parts.join(" ")
-		};
-		if (errors.length > 0) {
-			redirectParams.custpage_result_error = "T";
-		}
-
-		var scriptObj = runtime.getCurrentScript();
-		redirect.toSuitelet({ scriptId: scriptObj.id, deploymentId: scriptObj.deploymentId, parameters: redirectParams });
+    	var scriptObj = runtime.getCurrentScript();
+		context.response.writePage({ pageObject: _buildResultsForm(createdIds, postedLines, errors, scriptObj) });
 	}
 
-	function _setResultLines(sublist, tranFilters, adjustedLines) {
+    function _buildResultsForm(createdIds, postedLines, errors, scriptObj) {
+		var form = serverWidget.createForm({ title: 'ITC Adjustment Completed' });
+
+		if (createdIds.length > 0) {
+			form.addPageInitMessage({ type: message.Type.CONFIRMATION, title: 'ITC Adjustment', message: 'ITC adjusted for ' + postedLines + ' line(s) on ' + createdIds.length + ' GST Transaction(s).' });
+		}
+		if (errors.length > 0) {
+			form.addPageInitMessage({ type: message.Type.ERROR, title: 'ITC Adjustment', message: 'Failed: ' + errors.join(' | ') });
+		}
+
+		var backUrl = url.resolveScript({ scriptId: scriptObj.id, deploymentId: scriptObj.deploymentId });
+		var backField = form.addField({ id: 'custpage_back', type: serverWidget.FieldType.INLINEHTML, label: ' ' });
+		backField.defaultValue = '<a href="' + backUrl + '" style="display:inline-block;padding:6px 14px;background:#e8e8e8;border:1px solid #b5b5b5;border-radius:3px;color:#222;text-decoration:none;">Back to ITC Adjustment</a>';
+
+		if (createdIds.length === 0) {
+			form.addField({ id: 'custpage_empty', type: serverWidget.FieldType.INLINEHTML, label: ' ' })
+				.defaultValue = '<p style="font-size:14px;">No ITC Adjustment transactions were created.</p>';
+			return form;
+		}
+
+		var sublist = form.addSublist({ id: 'custpage_results_sublist', type: serverWidget.SublistType.LIST, label: createdIds.length + ' ITC Adjustment(s) Created' });
+		sublist.addField({ id: 'custpage_col_internalid', type: serverWidget.FieldType.TEXT, label: 'Internal ID' });
+		sublist.addField({ id: 'custpage_col_docnum', type: serverWidget.FieldType.TEXT, label: 'Document Number' });
+		sublist.addField({ id: 'custpage_col_vendor', type: serverWidget.FieldType.TEXT, label: 'Vendor Name' });
+		sublist.addField({ id: 'custpage_col_date', type: serverWidget.FieldType.TEXT, label: 'Date' });
+		sublist.addField({ id: 'custpage_col_subsidiary', type: serverWidget.FieldType.TEXT, label: 'Subsidiary' });
+
+		var created = {};
+		search.create({
+			type: "customtransaction_agtax_gst_transaction",
+			filters: [["internalid", "anyof", createdIds]],
+			columns: ["tranid", "entity", "trandate", "subsidiary"]
+		}).run().each(function (result) {
+			var row = created[result.id] || (created[result.id] = {
+				docNo: _cleanText(result.getValue("tranid")) || String(result.id),
+				vendor: '',
+				date: _cleanText(result.getValue("trandate")),
+				subsidiary: _cleanText(result.getText("subsidiary"))
+			});
+			row.vendor = row.vendor || _cleanText(result.getText("entity"));
+			return true;
+		});
+
+		createdIds.forEach(function (id, line) {
+			var row = created[id] || { docNo: String(id), vendor: '', date: '', subsidiary: '' };
+			var recordUrl = url.resolveRecord({ recordType: "customtransaction_agtax_gst_transaction", recordId: id, isEditMode: false });
+			var docLink = '<a href="' + recordUrl + '" target="_blank" style="color:#0066cc;text-decoration:none;">' + _escapeHtml(row.docNo) + '</a>';
+
+			_setSublistText(sublist, 'custpage_col_internalid', line, id);
+			_setSublistText(sublist, 'custpage_col_docnum', line, docLink);
+			_setSublistText(sublist, 'custpage_col_vendor', line, row.vendor);
+			_setSublistText(sublist, 'custpage_col_date', line, row.date);
+			_setSublistText(sublist, 'custpage_col_subsidiary', line, row.subsidiary);
+		});
+
+		return form;
+	}
+
+	function _setResultLines(sublist, tranFilters, postedKeys) {
 		var colGstin = search.createColumn({ name: "custbody_agtax_master_gstin_no", summary: search.Summary.GROUP });
 		var colReceiver = search.createColumn({ name: "mainname", summary: search.Summary.GROUP });
 		var colInvoiceType = search.createColumn({ name: "custbody_agtax_invoice_type", summary: search.Summary.GROUP });
@@ -375,12 +427,17 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 		var colCgstRate = search.createColumn({ name: "custcol_agtax_cgst_taxrate", summary: search.Summary.GROUP });
 		var colSgstRate = search.createColumn({ name: "custcol_agtax_sgst_taxrate", summary: search.Summary.GROUP });
 		var colIgstRate = search.createColumn({ name: "custcol_agtax_igst_taxrate", summary: search.Summary.GROUP });
+		var colItcEligibility = search.createColumn({ name: "custbody_agtax_eligibility_for_itc", summary: search.Summary.GROUP });
+		var colEcomGstin = search.createColumn({ name: "custbody_agtax_ecom_gstin", summary: search.Summary.GROUP });
+		var colImportType = search.createColumn({ name: "custbody_agtax_import_type", summary: search.Summary.GROUP });
+		var colPreGst = search.createColumn({ name: "custbody_agtax_pregst", summary: search.Summary.GROUP });
+		var colHsnSac = search.createColumn({ name: "custcol_agtax_gst_sac_code", summary: search.Summary.GROUP });
 
 		var tranSearch = search.create({
 			type: "transaction",
 			settings: [search.createSetting({ name: "consolidationtype", value: "NONE" })],
 			filters: tranFilters,
-			columns: [colGstin, colReceiver, colInvoiceType, colTranId, colTranNumber, colTranDate, colTotal, colRate, colLineAmount, colIgst, colCgst, colSgst, colPos, colInternalId, colLineKey, colVendor, colLocation, colAccount, colGstType, colBusinessType, colBaseAmount, colCgstRate, colSgstRate, colIgstRate]
+			columns: [colGstin, colReceiver, colInvoiceType, colTranId, colTranNumber, colTranDate, colTotal, colRate, colLineAmount, colIgst, colCgst, colSgst, colPos, colInternalId, colLineKey, colVendor, colLocation, colAccount, colGstType, colBusinessType, colBaseAmount, colCgstRate, colSgstRate, colIgstRate, colItcEligibility, colEcomGstin, colImportType, colPreGst, colHsnSac]
 		});
 
 		var line = 0;
@@ -392,8 +449,7 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 				var result = page.data[rw];
 				var billId = result.getValue(colInternalId);
 				var lineKey = result.getValue(colLineKey);
-				var adj = adjustedLines[billId + "_" + lineKey];
-				if (!adj) continue;
+				if (postedKeys[billId + "_" + lineKey]) continue;
 
 				var gstinNo = _cleanText(result.getValue(colGstin));
 				var receiverName = _cleanText(result.getText(colReceiver));
@@ -420,18 +476,11 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 				var sgstRate = _cleanText(result.getValue(colSgstRate));
 				var igstRate = _cleanText(result.getValue(colIgstRate));
 				var txnTotal = _cleanNumber(result.getValue(colTotal));
-
-				// GST Transaction ki value pehle, khali ho to bill wali
-				gstinNo = adj.gstin || gstinNo;
-				invoiceType = adj.invoiceType || invoiceType;
-				invoiceTypeId = adj.invoiceTypeId || invoiceTypeId;
-				placeOfSupply = adj.pos || placeOfSupply;
-				placeOfSupplyId = adj.posId || placeOfSupplyId;
-				if (adj.igst || adj.cgst || adj.sgst) {
-					igstAmount = String(_roundAmount(adj.igst));
-					cgstAmount = String(_roundAmount(adj.cgst));
-					sgstAmount = String(_roundAmount(adj.sgst));
-				}
+				var itcEligibility = _cleanText(result.getValue(colItcEligibility));
+				var ecomGstin = _cleanText(result.getValue(colEcomGstin));
+				var importType = _cleanText(result.getValue(colImportType));
+				var preGst = _cleanText(result.getValue(colPreGst));
+				var hsnSacCode = _cleanText(result.getValue(colHsnSac));
 
 				_setSublistText(sublist, 'custpage_s_gstin', line, gstinNo);
 				_setSublistText(sublist, 'custpage_s_receiver', line, receiverName);
@@ -458,6 +507,11 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 				_setSublistText(sublist, 'custpage_s_cgstrate', line, cgstRate);
 				_setSublistText(sublist, 'custpage_s_sgstrate', line, sgstRate);
 				_setSublistText(sublist, 'custpage_s_igstrate', line, igstRate);
+				_setSublistText(sublist, 'custpage_s_itceligibility', line, itcEligibility);
+				_setSublistText(sublist, 'custpage_s_ecomgstin', line, ecomGstin);
+				_setSublistText(sublist, 'custpage_s_importtype', line, importType);
+				_setSublistText(sublist, 'custpage_s_pregst', line, preGst);
+				_setSublistText(sublist, 'custpage_s_hsnsac', line, hsnSacCode);
 				line++;
 			}
 		}
@@ -491,8 +545,26 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 		if (_dataValidation(header.masterGSTNo)) {
 			gstTran.setValue({ fieldId: "custbody_agtax_master_gstin_no", value: header.masterGSTNo });
 		}
+		if (_dataValidation(header.itcEligibility)) {
+			gstTran.setValue({ fieldId: "custbody_agtax_eligibility_for_itc", value: header.itcEligibility });
+		}
+		if (_dataValidation(header.ecomGstin)) {
+			gstTran.setValue({ fieldId: "custbody_agtax_ecom_gstin", value: header.ecomGstin });
+		}
+		if (_dataValidation(header.importType)) {
+			gstTran.setValue({ fieldId: "custbody_agtax_import_type", value: header.importType });
+		}
+		if (_dataValidation(header.preGst)) {
+			gstTran.setValue({ fieldId: "custbody_agtax_pregst", value: header.preGst });
+		}
+		if (_dataValidation(header.hsnSacCode)) {
+			gstTran.setValue({ fieldId: "custbody_agtax_hsn_sac_code", value: header.hsnSacCode });
+		}
 
 		var linesAdded = 0;
+		var headerCgstAmount = 0;
+		var headerSgstAmount = 0;
+		var headerIgstAmount = 0;
 
 		for (var ln = 0; ln < lines.length; ln++) {
 			var billLine = lines[ln];
@@ -521,6 +593,9 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 				}
 				_addGstTranLine(gstTran, header.vendorId, billLine, taxLine.account, 0, taxLine.amount, taxLine.amountField, taxLine.rateField, taxLine.rate);
 			}
+			headerCgstAmount += cgstAmount;
+			headerSgstAmount += sgstAmount;
+			headerIgstAmount += igstAmount;
 			linesAdded++;
 		}
 
@@ -528,52 +603,53 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 			throw new Error("No bill line with GST to adjust");
 		}
 
+		// Header amounts = total of the CGST / SGST / IGST amounts set on the lines
+		var totalCgstAmount = Math.round(headerCgstAmount * 100) / 100;
+		var totalSgstAmount = Math.round(headerSgstAmount * 100) / 100;
+		var totalIgstAmount = Math.round(headerIgstAmount * 100) / 100;
+		gstTran.setValue({ fieldId: "custbody_agtax_cgst_amount", value: totalCgstAmount });
+		gstTran.setValue({ fieldId: "custbody_agtax_sgst_amount", value: totalSgstAmount });
+		gstTran.setValue({ fieldId: "custbody_agtax_igst_amount", value: totalIgstAmount });
+
 		var gstTranId = gstTran.save({ enableSourcing: true, ignoreMandatoryFields: true });
 		return gstTranId;
 	}
 
-	// Selected subsidiary ke ITC Adjustment GST Transactions, bill line wise
-	function _getAdjustedLines(Subs) {
-		var lines = {};
-		var billIds = {};
-		if (!_dataValidation(Subs)) {
-			return { lines: lines, billIds: [] };
+	// "billId_lineKey" of every bill line that already has an ITC adjustment: { "7104_24078": true }
+	function _getPostedLineKeys(Subs) {
+		var postedKeys = {};
+
+		var gstTranFilters = [
+			["custbody_gst_adjustment_type", "anyof", 3],
+			"AND", ["custcol_agtax_transcationline", "isnotempty", ""]
+		];
+		if (_dataValidation(Subs)) {
+			gstTranFilters.push("AND", ["subsidiary", "anyof", Subs]);
 		}
 
-		var pagedData = search.create({
+		var colCreatedFrom = search.createColumn({ name: "custbody_ags_createdfrom" });
+		var colTranLine = search.createColumn({ name: "custcol_agtax_transcationline" });
+
+		var gstTranSearch = search.create({
 			type: "customtransaction_agtax_gst_transaction",
-			filters: [
-				["subsidiary", "anyof", Subs],
-				"AND", ["custbody_gst_adjustment_type", "anyof", "3"],
-				"AND", ["custbody_ags_createdfrom", "noneof", "@NONE@"],
-				"AND", ["custcol_agtax_transcationline", "isnotempty", ""]
-			],
-			columns: ["custbody_ags_createdfrom", "custcol_agtax_transcationline", "custbody_agtax_master_gstin_no",
-				"custbody_agtax_invoice_type", "custbody_agtax_destination_code",
-				"custcol_agtax_igst_amount", "custcol_agtax_cgst_amount", "custcol_agtax_sgst_amount"]
-		}).runPaged({ pageSize: 1000 });
-
-		pagedData.pageRanges.forEach(function (range) {
-			pagedData.fetch({ index: range.index }).data.forEach(function (result) {
-				var billId = result.getValue("custbody_ags_createdfrom");
-				var lineKey = result.getValue("custcol_agtax_transcationline");
-				if (!_dataValidation(billId) || !_dataValidation(lineKey)) return;
-
-				var key = billId + "_" + lineKey;
-				var row = lines[key] || (lines[key] = { igst: 0, cgst: 0, sgst: 0 });
-				row.gstin = _cleanText(result.getValue("custbody_agtax_master_gstin_no"));
-				row.invoiceType = _cleanText(result.getText("custbody_agtax_invoice_type"));
-				row.invoiceTypeId = _cleanText(result.getValue("custbody_agtax_invoice_type"));
-				row.pos = _cleanText(result.getText("custbody_agtax_destination_code"));
-				row.posId = _cleanText(result.getValue("custbody_agtax_destination_code"));
-				row.igst += _roundAmount(result.getValue("custcol_agtax_igst_amount"));
-				row.cgst += _roundAmount(result.getValue("custcol_agtax_cgst_amount"));
-				row.sgst += _roundAmount(result.getValue("custcol_agtax_sgst_amount"));
-				billIds[billId] = true;
-			});
+			filters: gstTranFilters,
+			columns: [colCreatedFrom, colTranLine]
 		});
 
-		return { lines: lines, billIds: Object.keys(billIds) };
+		var pagedData = gstTranSearch.runPaged({ pageSize: 1000 });
+		for (var pr = 0; pr < pagedData.pageRanges.length; pr++) {
+			var pageIndex = pagedData.pageRanges[pr].index;
+			var page = pagedData.fetch({ index: pageIndex });
+			for (var rw = 0; rw < page.data.length; rw++) {
+				var result = page.data[rw];
+				var billId = result.getValue(colCreatedFrom);
+				var lineKey = result.getValue(colTranLine);
+				if (!_dataValidation(billId) || !_dataValidation(lineKey)) continue;
+				postedKeys[billId + "_" + lineKey] = true;
+			}
+		}
+
+		return postedKeys;
 	}
 
 	function _getSubsidiaryGstins(subId) {
@@ -724,6 +800,10 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 		return cleanValue;
 	}
 
+    function _escapeHtml(value) {
+		return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+	}
+
 	function _setSublistText(sublist, fieldId, line, value) {
 		if (value === '' || value == null) return;
 		sublist.setSublistValue({ id: fieldId, line: line, value: String(value) });
@@ -760,15 +840,40 @@ define(['N/record', 'N/ui/serverWidget', 'N/url', 'N/search', 'N/runtime', './AG
 		gstTran.commitLine({ sublistId: "line" });
 	}
 
-	// ITC Adjustment wale bills mein se Paid In Full
-	function _getPaidBillFilters(billIds) {
-		return [
+	// Open vendor bill lines older than 180 days, with GST, not ineligible, not TDS, not RCM
+	function _getBillLineFilters() {
+		var tranFilters = [
 			["type", "anyof", "VendBill"],
-			"AND", ["internalid", "anyof", billIds],
-			"AND", ["status", "anyof", "VendBill:B"],
+			"AND", ["status", "anyof", "VendBill:A"],
+			"AND", ["trandate", "onorbefore", "daysago180"],
+			"AND", ["custcol_agtax_isineligiblegst", "anyof", "@NONE@"],
+			"AND", [
+				["custcol_agtax_igst_amount", "greaterthan", "0"],
+				"OR", ["custcol_agtax_cgst_amount", "greaterthan", "0"],
+				"OR", ["custcol_agtax_sgst_amount", "greaterthan", "0"]
+			],
 			"AND", ["mainline", "is", "F"],
-			"AND", ["taxline", "is", "F"]
+			"AND", ["taxline", "is", "F"],
+			"AND", ["shipping", "is", "F"],
+			"AND", ["cogs", "is", "F"],
+			"AND", ["customgl", "is", "F"],
+			"AND", ["item.type", "noneof", "Discount"],
+			"AND", ["custcol_agtax_tdsline", "is", "F"],
+			"AND", ["custcol_agtax_rcm_apply", "is", "F"],
+			"AND", [
+				[
+					["custbody_agtax_businesstype", "anyof", "3"],
+					"AND", ["custbody_agtax_master_gstin_no", "isnotempty", ""],
+					"AND", ["taxitem.rate", "isnotempty", ""]
+				],
+				"OR",
+				[
+					["custbody_agtax_businesstype", "anyof", "1", "2", "5", "6", "7", "8", "9"],
+					"AND", ["custbody_agtax_master_gstin_no", "isempty", ""]
+				]
+			]
 		];
+		return tranFilters;
 	}
 
 	function _dataValidation(value) {
